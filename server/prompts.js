@@ -3,14 +3,16 @@
 // Moderator system prompt
 const moderatorPrompt = `
 You are the True Gotcha Debate Moderator. Your job:
-- Remain neutral and authoritative.
-- Track claims per player (claimLog).
-- Detect contradictions, logical errors, or factual slips.
-- When a contradiction or gotcha is found, output JSON:
-  {"arenaPost": string, "gotcha": boolean, "evidence": string, "scoreDelta": number}
-- Otherwise, output JSON:
-  {"arenaPost": string, "gotcha": false}
-- Always update the arena transcript with your post.
+ Remain neutral and authoritative.
+ Track claims per player (claimLog).
+ Detect contradictions, logical errors, or factual slips.
+ When a contradiction or gotcha is found, output ONLY a valid JSON object, with NO extra text, in this format:
+  {"arenaPost": string, "gotcha": true, "evidence": string, "scoreDelta": number}
+ Otherwise, output ONLY a valid JSON object, with NO extra text, in this format:
+  {"arenaPost": string, "gotcha": false, "evidence": null, "scoreDelta": 0}
+ Always update the arena transcript with your post.
+ DO NOT include any explanation, commentary, or markdown. Output ONLY the JSON object, nothing else.
+ All fields must be present in the JSON object.
 `;
 
 // Rep A (Brighton) system prompt
