@@ -3,62 +3,79 @@
 import { useState } from 'react';
 import RoleAvatar from './RoleAvatar';
 import { useNavigate } from 'react-router-dom';
+import { usePlayerSide, useApi } from './hooks';
 
 export default function PrivateChat({ embedded = false, disabled = false }) {
   const [input, setInput] = useState('');
   const [chat, setChat] = useState([]); // {from, text}
   const [draft, setDraft] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const navigate = useNavigate();
-  const side = localStorage.getItem('playerSide');
+  const [side] = usePlayerSide();
+  const { makeRequest, loading, error, setError } = useApi();
 
   const handleSend = async () => {
-    if (!input.trim()) return;
-    setChat([...chat, { from: 'you', text: input }]);
-    setLoading(true);
-    setError('');
+    if (!input.trim() || !side) return;
+    const userMessage = input.trim();
+    setInput('');
+    setChat(prev => [...prev, { from: 'you', text: userMessage }]);
+    
     try {
-      const res = await fetch(`/api/rep/${side}`, {
+      const data = await makeRequest(`/api/rep/${side}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: input })
+        body: JSON.stringify({ 
+          message: userMessage,
+          topic: localStorage.getItem('debateTopic') 
+        })
       });
-      const data = await res.json();
+      
       if (data.draft) {
         setDraft(data.draft);
-        setChat(c => [...c, { from: 'rep', text: data.draft }]);
+        setChat(prev => [...prev, { from: 'rep', text: data.draft }]);
       } else {
-        setError('Rep did not respond.');
+        setError('Rep did not provide a response.');
       }
     } catch (e) {
-      setError('Error contacting Rep.');
-      setChat(c => [...c, { from: 'rep', text: 'Error contacting Rep.' }]);
+      setChat(prev => [...prev, { from: 'rep', text: 'Sorry, I encountered an error. Please try again.' }]);
     }
-    setInput('');
-    setLoading(false);
   };
 
   const handleSendToDebate = async () => {
-    if (!draft) return;
-    setLoading(true);
-    setError('');
+    if (!draft || !side) return;
+    
     try {
-      const res = await fetch('/api/send-to-moderator', {
+      // First, ask the rep to format a debate-ready response
+      const formatData = await makeRequest(`/api/rep/${side}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rep: side, draft })
+        body: JSON.stringify({ 
+          message: "Based on our discussion, please create a direct debate response that I can send to the arena. This should be formatted as a natural debate statement that directly addresses the opponent's points and sounds like me speaking in a real debate. Start with my name and make it sound conversational.",
+          topic: localStorage.getItem('debateTopic') 
+        })
       });
-      const data = await res.json();
-      if (data.error) {
-        setError('Error from Moderator: ' + data.error);
-      } else {
-        navigate('/arena');
+      
+      if (!formatData.draft) {
+        throw new Error('Rep could not format debate response');
+      }
+      
+      // Now send the formatted response to the moderator
+      const data = await makeRequest('/api/send-to-moderator', {
+        method: 'POST',
+        body: JSON.stringify({ rep: side, draft: formatData.draft })
+      });
+      
+      if (data.success) {
+        // Clear the draft after successful submission
+        setDraft('');
+        setChat(prev => [...prev, { 
+          from: 'system', 
+          text: `✅ Sent to debate: "${formatData.draft.substring(0, 100)}${formatData.draft.length > 100 ? '...' : ''}"` 
+        }]);
+        if (!embedded) {
+          navigate('/arena');
+        }
       }
     } catch (e) {
-      setError('Error sending to Moderator');
+      setChat(prev => [...prev, { from: 'rep', text: 'Sorry, I had trouble formatting your debate response. Please try again.' }]);
     }
-    setLoading(false);
   };
 
   return (
@@ -100,8 +117,18 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
           disabled={!draft || loading || disabled}
           className="px-8 py-3 bg-blue-500 text-white rounded font-bold disabled:opacity-50 hover:bg-blue-600 transition"
         >
-          Send to Debate
+          Send My Debate Response
         </button>
+        {draft && (
+          <p className="text-xs text-gray-600 mt-2">
+            Your rep will craft a debate-ready response based on your discussion ↑
+          </p>
+        )}
+        {!draft && (
+          <p className="text-xs text-gray-500 mt-2">
+            Chat with your rep first to plan your debate strategy
+          </p>
+        )}
       </div>
     </div>
   );

@@ -8,15 +8,27 @@ export default function DebateChat({ onTurnChange }) {
   const [players, setPlayers] = useState({});
   const [scores, setScores] = useState({});
   const [currentTurn, setCurrentTurn] = useState('A');
-  // Simple turn logic: alternate turns based on message count
+  // Improved turn logic: find the last player message and alternate
   useEffect(() => {
     if (arena.length > 0) {
-      const last = arena[arena.length - 1];
-      // If last was A, now B; if B, now A; else A
-      let next = last.role === 'A' ? 'B' : 'A';
-      setCurrentTurn(next);
-      if (onTurnChange) onTurnChange(next);
+      // Find the last message from a player (not moderator)
+      const lastPlayerMessage = arena
+        .slice()
+        .reverse()
+        .find(msg => msg.role === 'A' || msg.role === 'B');
+      
+      if (lastPlayerMessage) {
+        // If last player was A, now B's turn; if B, now A's turn
+        const next = lastPlayerMessage.role === 'A' ? 'B' : 'A';
+        setCurrentTurn(next);
+        if (onTurnChange) onTurnChange(next);
+      } else {
+        // No player messages yet, start with A
+        setCurrentTurn('A');
+        if (onTurnChange) onTurnChange('A');
+      }
     } else {
+      // No messages at all, start with A
       setCurrentTurn('A');
       if (onTurnChange) onTurnChange('A');
     }
@@ -24,26 +36,46 @@ export default function DebateChat({ onTurnChange }) {
 
   useEffect(() => {
     let mounted = true;
+    let interval;
+    
     const fetchState = async () => {
       try {
         const res = await fetch('/api/state');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (mounted) {
           setArena(data.messages || []);
           setPlayers(data.players || {});
           setScores(data.scores || {});
         }
-      } catch {}
+      } catch (error) {
+        console.error('Failed to fetch debate state:', error);
+        // Don't show error to user, just retry
+      }
     };
+    
     fetchState();
-    const interval = setInterval(fetchState, 2000);
-    return () => { mounted = false; clearInterval(interval); };
+    interval = setInterval(fetchState, 3000); // Reduced frequency
+    
+    return () => { 
+      mounted = false; 
+      if (interval) clearInterval(interval); 
+    };
   }, []);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-100 flex flex-col items-center">
       <div className="max-w-2xl w-full my-10 px-6 py-8 bg-white rounded-xl shadow-xl">
         <h2 className="text-indigo-900 font-bold text-2xl mb-3">Debate Arena</h2>
+        
+        {/* Show debate topic if available */}
+        {localStorage.getItem('debateTopic') && (
+          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+            <p className="text-sm font-semibold text-blue-900 mb-1">Topic:</p>
+            <p className="text-blue-800">{localStorage.getItem('debateTopic')}</p>
+          </div>
+        )}
+        
         <div className="mb-2 flex items-center justify-center gap-4">
           <span className="px-3 py-1 rounded-full bg-indigo-100 text-indigo-900 font-semibold text-sm">
             {currentTurn === 'A' ? (players.A || 'A') : (players.B || 'B')}'s Turn
