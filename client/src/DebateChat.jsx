@@ -7,7 +7,10 @@ export default function DebateChat({ onTurnChange }) {
   const [arena, setArena] = useState([]); // messages
   const [players, setPlayers] = useState({});
   const [scores, setScores] = useState({});
+  const [motion, setMotion] = useState(null);
   const [currentTurn, setCurrentTurn] = useState('A');
+  const [connectionError, setConnectionError] = useState(false);
+  const [errorCount, setErrorCount] = useState(0);
   // Improved turn logic: find the last player message and alternate
   useEffect(() => {
     if (arena.length > 0) {
@@ -47,10 +50,18 @@ export default function DebateChat({ onTurnChange }) {
           setArena(data.messages || []);
           setPlayers(data.players || {});
           setScores(data.scores || {});
+          setMotion(data.motion);
+          setConnectionError(false);
+          setErrorCount(0);
         }
       } catch (error) {
         console.error('Failed to fetch debate state:', error);
-        // Don't show error to user, just retry
+        if (mounted) {
+          setErrorCount(prev => prev + 1);
+          if (errorCount >= 3) {
+            setConnectionError(true);
+          }
+        }
       }
     };
     
@@ -68,11 +79,20 @@ export default function DebateChat({ onTurnChange }) {
       <div className="max-w-2xl w-full my-10 px-6 py-8 bg-white rounded-xl shadow-xl">
         <h2 className="text-indigo-900 font-bold text-2xl mb-3">Debate Arena</h2>
         
+        {/* Connection error */}
+        {connectionError && (
+          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+            <p className="text-red-800 text-sm">
+              ⚠️ Connection issues detected. Some updates may be delayed.
+            </p>
+          </div>
+        )}
+        
         {/* Show debate topic if available */}
-        {localStorage.getItem('debateTopic') && (
+        {motion && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <p className="text-sm font-semibold text-blue-900 mb-1">Topic:</p>
-            <p className="text-blue-800">{localStorage.getItem('debateTopic')}</p>
+            <p className="text-blue-800">{motion}</p>
           </div>
         )}
         

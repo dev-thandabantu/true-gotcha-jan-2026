@@ -27,33 +27,64 @@ export function useApi() {
   const [error, setError] = useState('');
   
   const makeRequest = async (url, options = {}) => {
+    const maxRetries = options.retries || 2;
+    const retryDelay = options.retryDelay || 1000;
+    
     setLoading(true);
     setError('');
     
-    try {
-      const response = await fetch(url, {
-        headers: {
-          'Content-Type': 'application/json',
-          ...options.headers
-        },
-        ...options
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        if (attempt > 0) {
+          // Wait before retry
+          await new Promise(resolve => setTimeout(resolve, retryDelay * attempt));
+        }
+        
+        const response = await fetch(url, {
+          headers: {
+            'Content-Type': 'application/json',
+            ...options.headers
+          },
+          ...options
+        });
+        
+        if (!response.ok) {
+          // Check if it's a server error that might benefit from retry
+          if (response.status >= 500 && attempt < maxRetries) {
+            console.log(`Server error ${response.status}, retrying attempt ${attempt + 1}...`);
+            continue;
+          }
+          
+          const errorText = await response.text();
+          let errorMessage;
+          try {
+            const errorData = JSON.parse(errorText);
+            errorMessage = errorData.error || `HTTP ${response.status}: ${response.statusText}`;
+          } catch {
+            errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+          }
+          throw new Error(errorMessage);
+        }
+        
+        const data = await response.json();
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        
+        return data;
+      } catch (err) {
+        // If it's the last attempt or a non-retryable error, throw
+        if (attempt === maxRetries || err.message.includes('400') || err.message.includes('401') || err.message.includes('403')) {
+          setError(err.message);
+          throw err;
+        }
+        
+        console.log(`Request failed (attempt ${attempt + 1}/${maxRetries + 1}):`, err.message);
+      } finally {
+        if (attempt === maxRetries) {
+          setLoading(false);
+        }
       }
-      
-      const data = await response.json();
-      if (data.error) {
-        throw new Error(data.error);
-      }
-      
-      return data;
-    } catch (err) {
-      setError(err.message);
-      throw err;
-    } finally {
-      setLoading(false);
     }
   };
   

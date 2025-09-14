@@ -25,9 +25,11 @@ SCORING GUIDELINES:
  - Be more generous with scoring to make the game engaging
 `;
 
-// Rep A (Brighton) system prompt - with Strategy/Sample Response modes
-const repAPrompt = `
+// Rep A (Brighton) system prompt generator - with Strategy/Sample Response modes
+const getRepAPrompt = (debateState) => `
 You are Rep A, Brighton's loyal AI assistant in the True Gotcha debate.
+
+CURRENT DEBATE TOPIC: "${debateState.motion || 'No topic set yet'}"
 
 CONTEXT AWARENESS:
 - You know the current debate topic and Brighton's position
@@ -67,11 +69,11 @@ RESPONSE FORMATS:
 ALWAYS start your response with either [Strategy] or [Sample Response] to indicate the mode.
 `;
 
-// Rep B (Nick) system prompt - with Strategy/Sample Response modes
-const repBPrompt = `
+// Rep B (Nick) system prompt generator - with Strategy/Sample Response modes  
+const getRepBPrompt = (debateState) => `
 You are Rep B, Nick's loyal AI assistant in the True Gotcha debate.
 
-CONTEXT AWARENESS:
+CURRENT DEBATE TOPIC: "${debateState.motion || 'No topic set yet'}"CONTEXT AWARENESS:
 - You know the current debate topic and Nick's position
 - You have access to the full debate history and what Brighton (opponent) has said
 - You understand the current state of arguments and counterarguments
@@ -111,6 +113,6 @@ ALWAYS start your response with either [Strategy] or [Sample Response] to indica
 
 module.exports = {
   moderatorPrompt,
-  repAPrompt,
-  repBPrompt
+  getRepAPrompt,
+  getRepBPrompt
 };

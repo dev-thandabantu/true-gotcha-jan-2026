@@ -1,7 +1,7 @@
 
 
 import { useNavigate } from 'react-router-dom';
-import { usePlayerSide } from './hooks';
+import { usePlayerSide, useApi } from './hooks';
 import { useState } from 'react';
 
 const DEBATE_TOPICS = [
@@ -21,18 +21,32 @@ export default function Lobby() {
   const [selectedTopic, setSelectedTopic] = useState('');
   const [showTopicSelection, setShowTopicSelection] = useState(false);
   const [chosenSide, setChosenSide] = useState(null);
+  const { makeRequest, loading: settingTopic, error: topicError } = useApi();
 
   const handlePick = (newSide) => {
     setChosenSide(newSide);
     setShowTopicSelection(true);
   };
 
-  const handleStartDebate = () => {
+  const handleStartDebate = async () => {
     if (selectedTopic && chosenSide) {
-      setSide(chosenSide);
-      // Store the topic for the debate
-      localStorage.setItem('debateTopic', selectedTopic);
-      navigate('/arena');
+      try {
+        // Set the shared topic on the server with retry logic
+        await makeRequest('/api/set-topic', {
+          method: 'POST',
+          body: JSON.stringify({ topic: selectedTopic }),
+          retries: 2,
+          retryDelay: 1000
+        });
+        
+        setSide(chosenSide);
+        // Still store locally for continuity
+        localStorage.setItem('debateTopic', selectedTopic);
+        navigate('/arena');
+      } catch (error) {
+        console.error('Failed to set debate topic:', error);
+        // Error is handled by useApi hook and displayed in UI
+      }
     }
   };
   
@@ -127,16 +141,22 @@ export default function Lobby() {
             </button>
             <button
               className={`px-10 py-3 text-lg rounded-lg border-none font-semibold cursor-pointer shadow-md transition ${
-                selectedTopic 
-                  ? 'bg-green-500 text-white hover:bg-green-600' 
-                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                !selectedTopic || settingTopic
+                  ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  : 'bg-green-500 text-white hover:bg-green-600'
               }`}
               onClick={handleStartDebate}
-              disabled={!selectedTopic}
+              disabled={!selectedTopic || settingTopic}
             >
-              Start Debate
+              {settingTopic ? 'Setting Topic...' : 'Start Debate'}
             </button>
           </div>
+          
+          {topicError && (
+            <div className="mt-4 text-red-600 text-sm text-center">
+              Failed to set topic: {topicError}
+            </div>
+          )}
         </div>
       </div>
     );

@@ -23,8 +23,7 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
       const data = await makeRequest(`/api/rep/${side}`, {
         method: 'POST',
         body: JSON.stringify({ 
-          message: userMessage,
-          topic: localStorage.getItem('debateTopic') 
+          message: userMessage
         })
       });
       
@@ -47,8 +46,7 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
       const formatData = await makeRequest(`/api/rep/${side}`, {
         method: 'POST',
         body: JSON.stringify({ 
-          message: "Based on our discussion, please create a direct debate response that I can send to the arena. This should be formatted as a natural debate statement that directly addresses the opponent's points and sounds like me speaking in a real debate. Start with my name and make it sound conversational.",
-          topic: localStorage.getItem('debateTopic') 
+          message: "Based on our discussion, please create a direct debate response that I can send to the arena. This should be formatted as a natural debate statement that directly addresses the opponent's points and sounds like me speaking in a real debate. Start with my name and make it sound conversational."
         })
       });
       

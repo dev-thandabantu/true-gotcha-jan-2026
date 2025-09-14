@@ -48,10 +48,23 @@ app.post('/api/reset', (req, res) => {
 	res.json({ success: true, message: 'Debate state reset' });
 });
 
+// POST /api/set-topic — sets the shared debate topic
+app.post('/api/set-topic', (req, res) => {
+	const { topic } = req.body;
+	
+	if (!topic || typeof topic !== 'string' || topic.trim().length === 0) {
+		return res.status(400).json({ error: 'Topic is required and must be a non-empty string' });
+	}
+
+	const debateState = getDebateState();
+	debateState.motion = topic.trim();
+	res.json({ success: true, motion: debateState.motion });
+});
+
 // POST /api/rep/:rep — send human's private message to chosen Rep, returns Rep's draft reply
 app.post('/api/rep/:rep', rateLimit(5, 60000), async (req, res) => {
 	const { rep } = req.params; // 'A' or 'B'
-	const { message, topic } = req.body;
+	const { message } = req.body; // No longer need topic parameter
 	
 	// Input validation
 	if (!message || typeof message !== 'string' || message.trim().length === 0) {
@@ -61,30 +74,34 @@ app.post('/api/rep/:rep', rateLimit(5, 60000), async (req, res) => {
 		return res.status(400).json({ error: 'Message too long (max 2000 characters)' });
 	}
 	
+	const debateState = getDebateState();
+	
+	// Check if topic is set
+	if (!debateState.motion) {
+		return res.status(400).json({ error: 'No debate topic set. Please set a topic first.' });
+	}
+	
 	let prompt;
-	if (rep === 'A') prompt = prompts.repAPrompt;
-	else if (rep === 'B') prompt = prompts.repBPrompt;
+	if (rep === 'A') prompt = prompts.getRepAPrompt(debateState);
+	else if (rep === 'B') prompt = prompts.getRepBPrompt(debateState);
 	else return res.status(400).json({ error: 'Invalid rep' });
 
-	// Get current debate state for context
-	const state = getDebateState();
-	
 	// Build context message with debate state
 	let contextMessage = `CURRENT DEBATE CONTEXT:
 
-TOPIC: ${topic || 'No topic specified yet'}
+TOPIC: ${debateState.motion}
 
 YOUR SIDE: ${rep === 'A' ? 'Brighton (Rep A)' : 'Nick (Rep B)'}
 OPPONENT: ${rep === 'A' ? 'Nick (Rep B)' : 'Brighton (Rep A)'}
 
 CURRENT SCORES:
-- Brighton: ${state.scores.A || 0} points, ${state.scores.respectA || 0} respect
-- Nick: ${state.scores.B || 0} points, ${state.scores.respectB || 0} respect
+- Brighton: ${debateState.scores.A || 0} points, ${debateState.scores.respectA || 0} respect
+- Nick: ${debateState.scores.B || 0} points, ${debateState.scores.respectB || 0} respect
 
 DEBATE HISTORY (most recent first):`;
 
 	// Add recent debate messages for context (last 5 messages)
-	const recentMessages = state.messages.slice(-5);
+	const recentMessages = debateState.messages.slice(-5);
 	if (recentMessages.length === 0) {
 		contextMessage += "\n- No debate messages yet. This is the start of the debate.";
 	} else {
@@ -199,6 +216,128 @@ app.post('/api/send-to-moderator', rateLimit(3, 60000), async (req, res) => {
 		});
 	} catch (err) {
 		res.status(500).json({ error: 'OpenAI error', details: err.message });
+	}
+});
+
+// POST /api/request-assessment — manual moderator assessment
+app.post('/api/request-assessment', rateLimit(2, 60000), async (req, res) => {
+	const debateState = getDebateState();
+	
+	// Check if there are messages to assess
+	if (!debateState.messages || debateState.messages.length === 0) {
+		return res.status(400).json({ error: 'No debate messages to assess' });
+	}
+	
+	// Check if topic is set
+	if (!debateState.motion) {
+		return res.status(400).json({ error: 'No debate topic set' });
+	}
+	
+	// Build context for moderator
+	const contextMessage = `DEBATE TOPIC: "${debateState.motion}"
+
+CURRENT SCORES:
+- Brighton (Rep A): ${debateState.scores.A || 0} points, ${debateState.scores.respectA || 0} respect
+- Nick (Rep B): ${debateState.scores.B || 0} points, ${debateState.scores.respectB || 0} respect
+
+COMPLETE DEBATE HISTORY:
+${debateState.messages.map((msg, i) => {
+	const speaker = msg.role === 'A' ? 'Brighton' : msg.role === 'B' ? 'Nick' : 'Moderator';
+	return `${i + 1}. ${speaker}: ${msg.content}`;
+}).join('\n')}
+
+Please provide a comprehensive assessment of the debate so far. Look for logical contradictions, factual errors, weak arguments, and award appropriate scores.`;
+
+	let retryCount = 0;
+	const maxRetries = 3;
+	
+	while (retryCount < maxRetries) {
+		try {
+			console.log(`Assessment attempt ${retryCount + 1}...`);
+			
+			const completion = await openai.chat.completions.create({
+				model: 'gpt-3.5-turbo',
+				messages: [
+					{ role: 'system', content: prompts.moderatorPrompt },
+					{ role: 'user', content: contextMessage }
+				]
+			});
+			
+			const response = completion.choices[0].message.content;
+			console.log('Raw moderator response:', response);
+			
+			// Parse JSON with retry logic
+			let parsed;
+			try {
+				parsed = JSON.parse(response);
+				console.log('Successfully parsed JSON:', parsed);
+			} catch (parseError) {
+				console.log(`JSON parse failed on attempt ${retryCount + 1}:`, parseError.message);
+				retryCount++;
+				if (retryCount >= maxRetries) {
+					throw new Error('Failed to parse moderator response after multiple attempts');
+				}
+				continue; // Retry the API call
+			}
+			
+			// Validate required fields
+			if (typeof parsed.arenaPost !== 'string' || 
+				typeof parsed.gotcha !== 'boolean' || 
+				typeof parsed.scoreDelta !== 'number') {
+				throw new Error('Invalid moderator response format');
+			}
+			
+			// Add moderator message to debate
+			if (parsed.arenaPost && parsed.arenaPost.trim()) {
+				debateState.messages.push({
+					role: 'moderator',
+					content: parsed.arenaPost,
+					gotcha: parsed.gotcha,
+					evidence: parsed.evidence
+				});
+			}
+			
+			// Apply score changes
+			if (parsed.scoreDelta !== 0) {
+				console.log(`Applying score delta: ${parsed.scoreDelta}`);
+				if (parsed.scoreDelta > 0) {
+					// Positive score goes to the latest player
+					const lastPlayerMessage = debateState.messages
+						.slice()
+						.reverse()
+						.find(msg => msg.role === 'A' || msg.role === 'B');
+					if (lastPlayerMessage) {
+						debateState.scores[lastPlayerMessage.role] += parsed.scoreDelta;
+					}
+				} else {
+					// Negative score goes to the player who made the error
+					const lastPlayerMessage = debateState.messages
+						.slice()
+						.reverse()
+						.find(msg => msg.role === 'A' || msg.role === 'B');
+					if (lastPlayerMessage) {
+						debateState.scores[lastPlayerMessage.role] += parsed.scoreDelta; // Adding negative number
+					}
+				}
+			}
+			
+			res.json({ 
+				success: true,
+				moderatorPost: parsed.arenaPost, 
+				gotcha: parsed.gotcha, 
+				evidence: parsed.evidence, 
+				scoreDelta: parsed.scoreDelta 
+			});
+			return; // Success, exit the retry loop
+			
+		} catch (err) {
+			console.error(`Assessment attempt ${retryCount + 1} failed:`, err.message);
+			retryCount++;
+			if (retryCount >= maxRetries) {
+				res.status(500).json({ error: 'Failed to get moderator assessment after multiple attempts', details: err.message });
+				return;
+			}
+		}
 	}
 });
 

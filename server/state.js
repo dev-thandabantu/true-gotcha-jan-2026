@@ -3,6 +3,7 @@
 let debateState = {
 	debateId: 'demo-1',
 	players: { A: 'Brighton', B: 'Nick' },
+	motion: null, // Shared debate topic
 	messages: [],
 	claimLog: { A: [], B: [] },
 	scores: { A: 0, B: 0, respectA: 0, respectB: 0 }
