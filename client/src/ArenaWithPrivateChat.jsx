@@ -10,63 +10,93 @@ export default function ArenaWithPrivateChat() {
   const { makeRequest, loading: assessmentLoading } = useApi();
   const side = localStorage.getItem('playerSide');
   const isMyTurn = side === currentTurn;
-  
-  const handleRequestAssessment = async () => {
+  const [challengeResult, setChallengeResult] = useState(null);
+
+  const handleRequestAssessment = async (isChallenge = false) => {
     setAssessmentError('');
+    setChallengeResult(null);
     try {
-      await makeRequest('/api/request-assessment', {
+      const result = await makeRequest('/api/request-assessment', {
         method: 'POST',
-        retries: 2, // Retry twice for server errors
+        retries: 2,
         retryDelay: 1500
       });
-      
-      // Assessment successful - the moderator response will appear in the chat automatically
+
+      if (isChallenge) {
+        if (result.gotcha) {
+          setChallengeResult({ success: true, message: "GOTCHA VERIFIED! OPPONENT PENALIZED!" });
+        } else {
+          setChallengeResult({ success: false, message: "NO VIOLATION FOUND. JUDGE UPHOLDS STATEMENT." });
+        }
+        setTimeout(() => setChallengeResult(null), 5000);
+      }
+
     } catch (error) {
       console.error('Failed to request assessment:', error);
       setAssessmentError(error.message);
     }
   };
-  
+
   return (
-    <div className="flex flex-col md:flex-row gap-6 w-full max-w-6xl mx-auto mt-8 px-2">
-      <div className="flex-1 min-w-[320px]">
+    <div className="flex flex-col md:flex-row h-screen w-full bg-[#020617] overflow-hidden">
+      {/* Main Arena Area (Left/Center) */}
+      <div className="flex-1 flex flex-col p-4 md:p-6 gap-6 h-full relative">
         <DebateChat onTurnChange={setCurrentTurn} />
-        
-        {/* DRAMATIC Assessment Button */}
-        <div className="mt-4 flex flex-col items-center">
+
+        {/* Challenge Controls */}
+        <div className="flex justify-center gap-4 relative z-10">
+          {/* Standard Assessment Button */}
           <button
-            onClick={handleRequestAssessment}
+            onClick={() => handleRequestAssessment(false)}
             disabled={assessmentLoading}
-            className={`px-8 py-4 rounded-lg font-black text-xl transition-all transform hover:scale-105 ${
-              assessmentLoading 
-                ? 'bg-gray-600 text-gray-300 cursor-not-allowed' 
-                : 'bg-gradient-to-r from-yellow-500 to-red-500 text-black hover:from-yellow-400 hover:to-red-400 cursor-pointer shadow-lg shadow-yellow-500/50 animate-pulse'
-            }`}
-            >
-              {assessmentLoading ? 'JUDGING IN PROGRESS...' : 'CALL THE JUDGE!'}
-            </button>          {assessmentError && (
-            <div className="mt-2 text-red-600 text-sm text-center max-w-md">
-              {assessmentError}
-            </div>
-          )}
-          
-          {/* GOTCHA CHALLENGE Button */}
-          <div className="mt-3 flex justify-center">
+            className={`px-6 py-3 rounded-lg font-bold text-sm tracking-widest uppercase transition-all ${assessmentLoading
+                ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
+                : 'bg-white/5 text-gray-300 border border-white/10 hover:bg-white/10 hover:text-white hover:border-white/30'
+              }`}
+          >
+            {assessmentLoading ? 'Judges Reviewing...' : 'Request Ruling'}
+          </button>
+
+          {/* GOTCHA CHALLENGE Button - The "Super Move" */}
+          <div className="relative group">
+            {/* Glow effect */}
+            <div className="absolute -inset-1 bg-gradient-to-r from-red-600 to-yellow-600 rounded-lg blur opacity-25 group-hover:opacity-100 transition duration-1000 group-hover:duration-200"></div>
             <button
-              className="px-6 py-2 bg-gradient-to-r from-red-600 to-orange-600 text-white font-bold rounded-lg
-                         hover:from-red-500 hover:to-orange-500 transform hover:scale-105 transition-all
-                         shadow-lg shadow-red-500/30"
-              onClick={() => alert('GOTCHA CHALLENGE! This feature is coming soon - for now use "Request Assessment" to catch contradictions!')}
+              onClick={() => handleRequestAssessment(true)}
+              disabled={assessmentLoading}
+              className={`relative px-8 py-3 bg-black rounded-lg leading-none flex items-center divide-x divide-gray-600 ${assessmentLoading ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
+                }`}
             >
-              GOTCHA CHALLENGE!
+              <span className="flex items-center space-x-2 px-2 text-yellow-500">
+                <span className="text-xl">⚡</span>
+                <span className="font-black italic tracking-wider">GOTCHA CHALLENGE</span>
+              </span>
             </button>
           </div>
         </div>
+
+        {/* Challenge Feedback Toast */}
+        {challengeResult && (
+          <div className={`absolute bottom-24 left-1/2 transform -translate-x-1/2 px-6 py-4 rounded-xl shadow-2xl border-2 animate-bounce z-50 ${challengeResult.success ? 'bg-green-900/90 border-green-500 text-green-100' : 'bg-red-900/90 border-red-500 text-red-100'}`}>
+            <div className="font-black uppercase tracking-widest text-center">{challengeResult.message}</div>
+          </div>
+        )}
+
+        {assessmentError && (
+          <div className="absolute bottom-20 left-1/2 transform -translate-x-1/2 mt-2 text-red-500 bg-black/80 px-4 py-2 rounded text-xs">
+            {assessmentError}
+          </div>
+        )}
       </div>
-      <div className="w-full md:w-[380px]">
+
+      {/* Side Panel (Private Chat / Strategy) */}
+      <div className="w-full md:w-[400px] border-l border-white/10 bg-[#0f172a]/50 p-4 flex flex-col h-[300px] md:h-full">
         <PrivateChat embedded disabled={!isMyTurn} />
         {!isMyTurn && (
-          <div className="text-center text-gray-500 mt-2 text-sm">Waiting for your turn...</div>
+          <div className="mt-4 p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/20 text-center animate-pulse">
+            <p className="text-yellow-500 font-bold text-xs uppercase tracking-widest">Enemy Turn in Progress</p>
+            <p className="text-gray-400 text-xs mt-1">Analyze their arguments. Prepare your counter.</p>
+          </div>
         )}
       </div>
     </div>

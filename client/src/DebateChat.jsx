@@ -14,46 +14,39 @@ export default function DebateChat({ onTurnChange }) {
   const [gotchaAnimation, setGotchaAnimation] = useState(null);
   const [scoreAnimation, setScoreAnimation] = useState({});
   const [streaks, setStreaks] = useState({ A: 0, B: 0 });
-  const [showGotchaChallenge, setShowGotchaChallenge] = useState(false);
   const [vulnerabilityMeter, setVulnerabilityMeter] = useState({ A: 0, B: 0 });
   const [turnTimer, setTurnTimer] = useState(0);
   const [showPressure, setShowPressure] = useState(false);
-  // Improved turn logic: find the last player message and alternate
+
   useEffect(() => {
     if (arena.length > 0) {
-      // Find the last message from a player (not moderator)
       const lastPlayerMessage = arena
         .slice()
         .reverse()
         .find(msg => msg.role === 'A' || msg.role === 'B');
-      
+
       if (lastPlayerMessage) {
-        // If last player was A, now B's turn; if B, now A's turn
         const next = lastPlayerMessage.role === 'A' ? 'B' : 'A';
         setCurrentTurn(next);
         if (onTurnChange) onTurnChange(next);
-        
-        // Start pressure timer
-        setTurnTimer(120); // 2 minutes to respond
+
+        setTurnTimer(120);
         setShowPressure(false);
       } else {
-        // No player messages yet, start with A
         setCurrentTurn('A');
         if (onTurnChange) onTurnChange('A');
       }
     } else {
-      // No messages at all, start with A
       setCurrentTurn('A');
       if (onTurnChange) onTurnChange('A');
     }
   }, [arena, onTurnChange]);
-  
-  // Timer countdown effect
+
   useEffect(() => {
     if (turnTimer > 0) {
       const interval = setInterval(() => {
         setTurnTimer(prev => {
-          if (prev <= 30 && prev > 0) setShowPressure(true); // Show pressure in last 30 seconds
+          if (prev <= 30 && prev > 0) setShowPressure(true);
           return prev - 1;
         });
       }, 1000);
@@ -64,14 +57,13 @@ export default function DebateChat({ onTurnChange }) {
   useEffect(() => {
     let mounted = true;
     let interval;
-    
+
     const fetchState = async () => {
       try {
         const res = await fetch('/api/state');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (mounted) {
-          // Check for new gotchas to trigger animations and update streaks
           const newMessages = data.messages || [];
           const lastMessage = newMessages[newMessages.length - 1];
           if (lastMessage && lastMessage.role === 'moderator' && lastMessage.gotcha) {
@@ -79,9 +71,8 @@ export default function DebateChat({ onTurnChange }) {
               show: true,
               message: lastMessage.content
             });
-            setTimeout(() => setGotchaAnimation(null), 3000);
-            
-            // Find who got the gotcha against them and reset their streak
+            setTimeout(() => setGotchaAnimation(null), 4000);
+
             const prevPlayerMessage = newMessages
               .slice(0, -1)
               .reverse()
@@ -89,22 +80,19 @@ export default function DebateChat({ onTurnChange }) {
             if (prevPlayerMessage) {
               setStreaks(prev => ({
                 ...prev,
-                [prevPlayerMessage.role]: 0, // Reset streak for gotcha victim
-                [prevPlayerMessage.role === 'A' ? 'B' : 'A']: prev[prevPlayerMessage.role === 'A' ? 'B' : 'A'] + 1 // Increase opponent's streak
+                [prevPlayerMessage.role]: 0,
+                [prevPlayerMessage.role === 'A' ? 'B' : 'A']: prev[prevPlayerMessage.role === 'A' ? 'B' : 'A'] + 1
               }));
             }
           } else if (lastMessage && (lastMessage.role === 'A' || lastMessage.role === 'B')) {
-            // Regular argument without gotcha, continue streak
             setStreaks(prev => ({
               ...prev,
               [lastMessage.role]: prev[lastMessage.role] + 1
             }));
           }
-          
-          // Check for score changes to trigger animations
+
           const newScores = data.scores || {};
           if (JSON.stringify(scores) !== JSON.stringify(newScores)) {
-            // Animate score changes
             Object.keys(newScores).forEach(player => {
               if (scores[player] !== undefined && scores[player] !== newScores[player]) {
                 const change = newScores[player] - scores[player];
@@ -123,7 +111,7 @@ export default function DebateChat({ onTurnChange }) {
               }
             });
           }
-          
+
           setArena(newMessages);
           setPlayers(data.players || {});
           setScores(newScores);
@@ -141,154 +129,162 @@ export default function DebateChat({ onTurnChange }) {
         }
       }
     };
-    
+
     fetchState();
-    interval = setInterval(fetchState, 3000); // Reduced frequency
-    
-    return () => { 
-      mounted = false; 
-      if (interval) clearInterval(interval); 
+    interval = setInterval(fetchState, 3000);
+
+    return () => {
+      mounted = false;
+      if (interval) clearInterval(interval);
     };
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-red-900 via-purple-900 to-indigo-900 flex flex-col items-center relative overflow-hidden">
+    <div className="flex flex-col h-full">
       {/* Gotcha Celebration Animation */}
       {gotchaAnimation && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
-          <div className="text-6xl font-black text-yellow-400 animate-pulse drop-shadow-2xl">
-            🔥 GOTCHA! 🔥
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center pointer-events-none bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
+          <div className="text-8xl font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 via-yellow-500 to-red-500 animate-pulse drop-shadow-[0_0_50px_rgba(239,68,68,0.8)] mb-8 transform scale-150">
+            GOTCHA!
           </div>
-          <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 
-                          w-96 h-96 bg-yellow-400 rounded-full opacity-20 animate-ping"></div>
+          <div className="max-w-2xl text-center glass-panel p-8 rounded-2xl border-2 border-red-500 animate-bounce">
+            <p className="text-2xl text-white font-bold">{gotchaAnimation.message}</p>
+          </div>
         </div>
       )}
-      
-      <div className="max-w-2xl w-full my-10 px-6 py-8 bg-black/80 border-2 border-red-500 rounded-xl shadow-2xl backdrop-blur-sm">
-        <h2 className="text-red-400 font-bold text-3xl mb-3 text-center tracking-wider">
-          GOTCHA ARENA
-        </h2>
-        
-        {/* Connection error */}
-        {connectionError && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-red-800 text-sm">
-              ⚠️ Connection issues detected. Some updates may be delayed.
-            </p>
-          </div>
-        )}
-        
-        {/* Show debate topic with competitive styling */}
-        {motion && (
-          <div className="mb-6 p-4 bg-gradient-to-r from-purple-900 to-red-900 border-2 border-yellow-400 rounded-lg">
-            <p className="text-yellow-400 font-bold text-sm mb-2 text-center">BATTLE TOPIC</p>
-            <p className="text-white font-semibold text-center text-lg">{motion}</p>
-          </div>
-        )}
-        
-        {/* COMPETITIVE SCOREBOARD */}
-        <div className="mb-6 bg-gradient-to-r from-red-800 to-purple-800 p-4 rounded-lg border border-yellow-400">
-          <div className="text-center mb-3">
-            <span className={`px-4 py-2 rounded-full font-bold text-lg ${
-              currentTurn === 'A' 
-                ? 'bg-blue-600 text-white animate-pulse' 
-                : 'bg-red-600 text-white animate-pulse'
-            }`}>
-              {currentTurn === 'A' ? (players.A || 'A') : (players.B || 'B')}'S TURN TO ATTACK!
-            </span>
-            
-            {/* PRESSURE TIMER */}
-            {turnTimer > 0 && (
-              <div className={`mt-2 text-center ${showPressure ? 'animate-pulse' : ''}`}>
-                <div className={`text-sm font-bold ${
-                  turnTimer <= 30 ? 'text-red-400' : turnTimer <= 60 ? 'text-yellow-400' : 'text-green-400'
-                }`}>
-                  TIME REMAINING: {Math.floor(turnTimer / 60)}:{(turnTimer % 60).toString().padStart(2, '0')}
+
+      <div className="flex-1 glass-panel rounded-2xl border border-white/10 shadow-2xl overflow-hidden flex flex-col relative bg-black/20">
+
+        {/* Header / Scoreboard */}
+        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 p-4 border-b border-white/10 relative">
+
+          {/* Topic */}
+          {motion && (
+            <div className="mb-6 text-center relative z-10">
+              <span className="text-[10px] font-bold text-yellow-500 tracking-[0.3em] uppercase mb-1 block">Current Motion</span>
+              <h2 className="text-lg md:text-xl font-medium text-white px-4 leading-tight">"{motion}"</h2>
+            </div>
+          )}
+
+          {/* Scores */}
+          <div className="flex items-center justify-between px-4 md:px-12 relative z-10">
+            {/* Player A */}
+            <div className={`flex flex-col items-center transition-all duration-500 ${currentTurn === 'A' ? 'scale-110 opacity-100' : 'opacity-70 scale-95'}`}>
+              <div className="relative">
+                <div className="w-16 h-16 rounded-2xl bg-blue-600 flex items-center justify-center text-3xl shadow-lg shadow-blue-500/30 border border-blue-400">
+                  🛡️
                 </div>
-                {showPressure && (
-                  <div className="text-red-400 text-xs font-bold animate-bounce">
-                    PRESSURE IS ON! RESPOND NOW!
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          
-          <div className="flex items-center justify-between">
-            {/* Player A Score */}
-            <div className="text-center relative">
-              <div className="text-blue-400 font-bold text-xl">{players.A || 'A'}</div>
-              <div className="text-3xl font-black text-white relative">
-                {scores.A ?? 0}
                 {scoreAnimation.A?.show && (
-                  <div className={`absolute -top-8 left-1/2 transform -translate-x-1/2 text-lg font-bold animate-bounce ${
-                    scoreAnimation.A.change > 0 ? 'text-green-400' : 'text-red-400'
-                  }`}>
+                  <div className={`absolute -top-8 left-1/2 transform -translate-x-1/2 text-xl font-black animate-bounce ${scoreAnimation.A.change > 0 ? 'text-green-400' : 'text-red-400'}`}>
                     {scoreAnimation.A.change > 0 ? '+' : ''}{scoreAnimation.A.change}
                   </div>
                 )}
               </div>
-              <div className="text-blue-300 text-sm">RESPECT: {scores.respectA ?? 0}</div>
-              <div className={`text-xs font-bold ${streaks.A >= 3 ? 'text-yellow-400 animate-pulse' : 'text-blue-400'}`}>
-                STREAK: {streaks.A}
-              </div>
-              <div className="mt-1">
-                <div className={`text-xs ${vulnerabilityMeter.A > 3 ? 'text-red-400 animate-pulse' : 'text-gray-400'}`}>
-                  VULNERABILITY: {vulnerabilityMeter.A > 3 ? 'HIGH RISK!' : 'STABLE'}
+              <div className="mt-2 text-center">
+                <div className="text-blue-400 font-bold text-sm tracking-wider">{players.A || 'Brighton'}</div>
+                <div className="text-3xl font-black text-white">{scores.A ?? 0}</div>
+                <div className="text-[10px] text-gray-400 uppercase tracking-widest mt-1">
+                  Respect: <span className="text-white">{scores.respectA ?? 0}</span>
                 </div>
               </div>
             </div>
-            
-            {/* VS Divider */}
-            <div className="text-yellow-400 font-black text-2xl animate-pulse">VS</div>
-            
-            {/* Player B Score */}
-            <div className="text-center relative">
-              <div className="text-red-400 font-bold text-xl">{players.B || 'B'}</div>
-              <div className="text-3xl font-black text-white relative">
-                {scores.B ?? 0}
+
+            {/* VS */}
+            <div className="flex flex-col items-center">
+              <div className="text-2xl font-black text-white/10 italic">VS</div>
+              {turnTimer > 0 && (
+                <div className={`mt-2 px-3 py-1 rounded border ${showPressure ? 'bg-red-500/20 border-red-500 text-red-500' : 'bg-gray-800/50 border-gray-700 text-gray-400'} text-xs font-mono tabular-nums`}>
+                  {Math.floor(turnTimer / 60)}:{(turnTimer % 60).toString().padStart(2, '0')}
+                </div>
+              )}
+            </div>
+
+            {/* Player B */}
+            <div className={`flex flex-col items-center transition-all duration-500 ${currentTurn === 'B' ? 'scale-110 opacity-100' : 'opacity-70 scale-95'}`}>
+              <div className="relative">
+                <div className="w-16 h-16 rounded-2xl bg-red-600 flex items-center justify-center text-3xl shadow-lg shadow-red-500/30 border border-red-400">
+                  ⚔️
+                </div>
                 {scoreAnimation.B?.show && (
-                  <div className={`absolute -top-8 left-1/2 transform -translate-x-1/2 text-lg font-bold animate-bounce ${
-                    scoreAnimation.B.change > 0 ? 'text-green-400' : 'text-red-400'
-                  }`}>
+                  <div className={`absolute -top-8 left-1/2 transform -translate-x-1/2 text-xl font-black animate-bounce ${scoreAnimation.B.change > 0 ? 'text-green-400' : 'text-red-400'}`}>
                     {scoreAnimation.B.change > 0 ? '+' : ''}{scoreAnimation.B.change}
                   </div>
                 )}
               </div>
-              <div className="text-red-300 text-sm">RESPECT: {scores.respectB ?? 0}</div>
-              <div className={`text-xs font-bold ${streaks.B >= 3 ? 'text-yellow-400 animate-pulse' : 'text-red-400'}`}>
-                STREAK: {streaks.B}
-              </div>
-              <div className="mt-1">
-                <div className={`text-xs ${vulnerabilityMeter.B > 3 ? 'text-red-400 animate-pulse' : 'text-gray-400'}`}>
-                  VULNERABILITY: {vulnerabilityMeter.B > 3 ? 'HIGH RISK!' : 'STABLE'}
+              <div className="mt-2 text-center">
+                <div className="text-red-400 font-bold text-sm tracking-wider">{players.B || 'Nick'}</div>
+                <div className="text-3xl font-black text-white">{scores.B ?? 0}</div>
+                <div className="text-[10px] text-gray-400 uppercase tracking-widest mt-1">
+                  Respect: <span className="text-white">{scores.respectB ?? 0}</span>
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <div className="min-h-[240px] border-2 border-yellow-400 rounded-lg p-5 bg-black/60 backdrop-blur-sm shadow-2xl">
-          {arena.length === 0 && <div className="text-yellow-400 text-center font-bold">WAITING FOR FIRST STRIKE...</div>}
+
+        {/* Chat Area */}
+        <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scroll-smooth">
+          {arena.length === 0 && (
+            <div className="h-full flex flex-col items-center justify-center text-gray-500/50">
+              <span className="text-6xl mb-4 opacity-20">⚖️</span>
+              <p className="font-bold tracking-widest uppercase text-sm">Arena Empty</p>
+              <p className="text-xs">Waiting for the first argument...</p>
+            </div>
+          )}
+
           {arena.map((msg, i) => {
-            let role = msg.role === 'A' ? 'rep' : msg.role === 'B' ? 'rep' : 'moderator';
-            let avatarRole = role;
-            let name = msg.role === 'A' ? players.A : msg.role === 'B' ? players.B : 'Moderator';
-            let bubbleColor = msg.role === 'A'
-              ? 'bg-blue-900/80 text-blue-100 border border-blue-400'
-              : msg.role === 'B'
-                ? 'bg-red-900/80 text-red-100 border border-red-400'
-                : 'bg-yellow-900/80 text-yellow-100 border border-yellow-400';
-            if (msg.gotcha) bubbleColor += ' border-4 border-yellow-400 animate-pulse shadow-lg shadow-yellow-400/50';
+            const isMod = msg.role === 'moderator' || msg.role === 'Moderator';
+            const isA = msg.role === 'A';
+            const isB = msg.role === 'B';
+
+            if (isMod) {
+              return (
+                <div key={i} className="flex justify-center my-8 animate-in bg-yellow-500/5 rounded-xl p-4 border border-yellow-500/20 max-w-2xl mx-auto">
+                  <div className="text-center">
+                    <div className="flex items-center justify-center mb-2">
+                      <span className="bg-yellow-500/20 text-yellow-500 text-[10px] font-bold px-2 py-1 rounded uppercase tracking-wider border border-yellow-500/30">Official Ruling</span>
+                    </div>
+                    <p className="text-yellow-100 font-medium italic">"{msg.content}"</p>
+                    {msg.gotcha && <div className="mt-2 text-red-400 font-black text-xs uppercase tracking-widest">⚠️ Violation Detected</div>}
+                  </div>
+                </div>
+              );
+            }
+
             return (
-              <div key={i} className={`flex items-start gap-2 my-4 ${msg.role === 'A' ? 'justify-start' : msg.role === 'B' ? 'justify-end' : 'justify-center'}`}>
-                <RoleAvatar role={avatarRole} size={32} />
-                <div className={`px-4 py-2 rounded-lg max-w-[70%] text-base shadow-sm border font-medium ${bubbleColor}`}>
-                  <span className="font-bold mr-1">{name}:</span> {msg.content}
+              <div key={i} className={`flex gap-4 ${isA ? 'flex-row' : 'flex-row-reverse'} animate-in slide-in-from-bottom-2 duration-500`}>
+                {/* Avatar Column */}
+                <div className="flex-shrink-0 flex flex-col items-center">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm shadow-lg ${isA ? 'bg-blue-600' : 'bg-red-600'}`}>
+                    {isA ? '🛡️' : '⚔️'}
+                  </div>
+                </div>
+
+                {/* Message Bubble */}
+                <div className={`max-w-[80%] md:max-w-[70%] rounded-2xl p-4 md:p-5 shadow-lg relative group ${isA
+                    ? 'bg-blue-900/20 border border-blue-500/30 rounded-tl-none'
+                    : 'bg-red-900/20 border border-red-500/30 rounded-tr-none'
+                  }`}>
+                  {/* Name Label */}
+                  <div className={`text-[10px] font-bold uppercase tracking-wider mb-2 ${isA ? 'text-blue-400' : 'text-red-400'}`}>
+                    {isA ? players.A : players.B}
+                  </div>
+
+                  <p className="text-gray-100 leading-relaxed text-sm md:text-base">
+                    {msg.content}
+                  </p>
+
+                  {/* Tags/badges if Gotcha */}
                   {msg.gotcha && (
-                    <span className="text-red-600 ml-2 font-semibold" title="Gotcha!">⚡ Gotcha! {msg.evidence && <span>({msg.evidence})</span>}</span>
+                    <div className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg shadow-red-600/40 animate-pulse border border-red-400 flex items-center gap-1">
+                      <span>⚡ GOTCHA!</span>
+                    </div>
                   )}
+
                   {msg.scoreDelta ? (
-                    <span className="text-blue-900 ml-2">Score: {msg.scoreDelta > 0 ? '+' : ''}{msg.scoreDelta}</span>
+                    <div className={`absolute -bottom-3 ${isA ? 'left-4' : 'right-4'} px-2 py-0.5 rounded text-[10px] font-bold border ${msg.scoreDelta > 0 ? 'bg-green-500/20 border-green-500/50 text-green-400' : 'bg-red-500/20 border-red-500/50 text-red-400'}`}>
+                      {msg.scoreDelta > 0 ? '+' : ''}{msg.scoreDelta} PTS
+                    </div>
                   ) : null}
                 </div>
               </div>
