@@ -2,7 +2,7 @@
 
 import { useNavigate } from 'react-router-dom';
 import { usePlayerSide, useApi } from './hooks';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const DEBATE_TOPICS = [
   "Social media does more harm than good to society",
@@ -22,6 +22,42 @@ export default function Lobby() {
   const [showTopicSelection, setShowTopicSelection] = useState(false);
   const [chosenSide, setChosenSide] = useState(null);
   const { makeRequest, loading: settingTopic, error: topicError } = useApi();
+  const [serverMotion, setServerMotion] = useState(null);
+  const [checkingServer, setCheckingServer] = useState(true);
+
+  // Check server state when component loads
+  useEffect(() => {
+    const checkServerState = async () => {
+      try {
+        const response = await fetch('/api/state');
+        if (response.ok) {
+          const data = await response.json();
+          setServerMotion(data.motion);
+          
+          // If player has a side but no local topic, and server has a topic, update local storage
+          if (side && !localStorage.getItem('debateTopic') && data.motion) {
+            localStorage.setItem('debateTopic', data.motion);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to check server state:', error);
+      } finally {
+        setCheckingServer(false);
+      }
+    };
+    
+    checkServerState();
+    
+    // Poll for server updates every 3 seconds if player has a side but no local topic yet
+    let interval;
+    if (side && !localStorage.getItem('debateTopic')) {
+      interval = setInterval(checkServerState, 3000);
+    }
+    
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [side]);
 
   const handlePick = (newSide) => {
     setChosenSide(newSide);
@@ -51,7 +87,20 @@ export default function Lobby() {
   };
   
   // Show continue option only if user has a side AND a topic
-  const hasExistingSession = side && localStorage.getItem('debateTopic');
+  const hasExistingSession = side && (localStorage.getItem('debateTopic') || serverMotion);
+
+  // Show loading while checking server state
+  if (checkingServer) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-indigo-100">
+        <div className="bg-white rounded-xl shadow-xl px-8 py-10 min-w-[320px] flex flex-col items-center">
+          <h1 className="font-extrabold text-3xl mb-4 text-indigo-900">Loading...</h1>
+          <p className="text-gray-700">Checking for active debates...</p>
+        </div>
+      </div>
+    );
+  }
+
   if (hasExistingSession) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-indigo-100">
@@ -63,7 +112,7 @@ export default function Lobby() {
           </div>
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-center">
             <p className="text-sm font-semibold text-blue-900 mb-1">Current Topic:</p>
-            <p className="text-blue-800 text-sm">{localStorage.getItem('debateTopic')}</p>
+            <p className="text-blue-800 text-sm">{serverMotion || localStorage.getItem('debateTopic')}</p>
           </div>
           <button
             className="mb-3 px-10 py-4 text-lg rounded-lg border-none bg-green-500 text-white font-semibold cursor-pointer shadow-md hover:bg-green-600 transition"
@@ -166,6 +215,16 @@ export default function Lobby() {
     <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-50 to-indigo-100">
       <div className="bg-white rounded-xl shadow-xl px-8 py-10 min-w-[320px] flex flex-col items-center">
         <h1 className="font-extrabold text-3xl mb-2 text-indigo-900">True Gotcha Debate</h1>
+        
+        {/* Show topic notification if set by server */}
+        {serverMotion && serverMotion.topic && (
+          <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-center">
+            <p className="text-green-800 font-semibold mb-1">Topic Set!</p>
+            <p className="text-green-700 text-sm">"{serverMotion.topic}"</p>
+            <p className="text-green-600 text-xs mt-1">Someone chose this debate topic. Pick your side to join!</p>
+          </div>
+        )}
+        
         <p className="text-gray-700 mb-6">Pick your side to begin:</p>
         
         {/* Show clear session button if there's any stored data */}

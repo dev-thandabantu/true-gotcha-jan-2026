@@ -18,6 +18,7 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
     const userMessage = input.trim();
     setInput('');
     setChat(prev => [...prev, { from: 'you', text: userMessage }]);
+    setError(''); // Clear previous errors
     
     try {
       const data = await makeRequest(`/api/rep/${side}`, {
@@ -32,6 +33,7 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
         setChat(prev => [...prev, { from: 'rep', text: data.draft }]);
       } else {
         setError('Rep did not provide a response.');
+        setChat(prev => [...prev, { from: 'rep', text: 'I need more context to help you. Can you be more specific?' }]);
       }
     } catch (e) {
       setChat(prev => [...prev, { from: 'rep', text: 'Sorry, I encountered an error. Please try again.' }]);
@@ -42,30 +44,19 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
     if (!draft || !side) return;
     
     try {
-      // First, ask the rep to format a debate-ready response
-      const formatData = await makeRequest(`/api/rep/${side}`, {
-        method: 'POST',
-        body: JSON.stringify({ 
-          message: "Based on our discussion, please create a direct debate response that I can send to the arena. This should be formatted as a natural debate statement that directly addresses the opponent's points and sounds like me speaking in a real debate. Start with my name and make it sound conversational."
-        })
-      });
-      
-      if (!formatData.draft) {
-        throw new Error('Rep could not format debate response');
-      }
-      
-      // Now send the formatted response to the moderator
+      // Send the current draft directly to the arena (no re-processing to avoid dulling)
       const data = await makeRequest('/api/send-to-moderator', {
         method: 'POST',
-        body: JSON.stringify({ rep: side, draft: formatData.draft })
+        body: JSON.stringify({ rep: side, draft: draft })
       });
       
       if (data.success) {
         // Clear the draft after successful submission
+        const sentDraft = draft;
         setDraft('');
         setChat(prev => [...prev, { 
           from: 'system', 
-          text: `✅ Sent to debate: "${formatData.draft.substring(0, 100)}${formatData.draft.length > 100 ? '...' : ''}"` 
+          text: `✅ Sent to arena: "${sentDraft.substring(0, 100)}${sentDraft.length > 100 ? '...' : ''}"` 
         }]);
         if (!embedded) {
           navigate('/arena');
@@ -113,19 +104,35 @@ export default function PrivateChat({ embedded = false, disabled = false }) {
         <button
           onClick={handleSendToDebate}
           disabled={!draft || loading || disabled}
-          className="px-8 py-3 bg-blue-500 text-white rounded font-bold disabled:opacity-50 hover:bg-blue-600 transition"
+          className={`px-8 py-3 rounded-lg font-black text-lg transition-all transform hover:scale-105 ${
+            !draft || loading || disabled
+              ? 'bg-gray-500 text-gray-300 cursor-not-allowed opacity-50'
+              : 'bg-gradient-to-r from-green-500 to-blue-500 text-white hover:from-green-400 hover:to-blue-400 shadow-lg shadow-green-500/50 animate-pulse'
+          }`}
         >
-          Send My Debate Response
+          {loading ? 'LAUNCHING ATTACK...' : 'LAUNCH ATTACK!'}
         </button>
         {draft && (
-          <p className="text-xs text-gray-600 mt-2">
-            Your rep will craft a debate-ready response based on your discussion ↑
+          <p className="text-xs text-green-400 mt-2 font-semibold">
+            Your weapon is ready! Click to strike! ↑
           </p>
         )}
         {!draft && (
-          <p className="text-xs text-gray-500 mt-2">
-            Chat with your rep first to plan your debate strategy
+          <p className="text-xs text-yellow-400 mt-2">
+            Strategize with your AI warrior first
           </p>
+        )}
+        
+        {/* TRASH TALK SUGGESTIONS */}
+        {draft && (
+          <div className="mt-3 p-2 bg-red-900/20 border border-red-500 rounded text-xs">
+            <p className="text-red-400 font-bold mb-1">QUICK ATTACK PHRASES:</p>
+            <div className="text-red-300 space-y-1">
+              <div>"Hold up, didn't you just say..."</div>
+              <div>"That contradicts your earlier point about..."</div>
+              <div>"Explain how that makes sense when..."</div>
+            </div>
+          </div>
         )}
       </div>
     </div>

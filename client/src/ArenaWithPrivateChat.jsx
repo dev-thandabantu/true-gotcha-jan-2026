@@ -32,25 +32,35 @@ export default function ArenaWithPrivateChat() {
       <div className="flex-1 min-w-[320px]">
         <DebateChat onTurnChange={setCurrentTurn} />
         
-        {/* Request Assessment Button */}
+        {/* DRAMATIC Assessment Button */}
         <div className="mt-4 flex flex-col items-center">
           <button
             onClick={handleRequestAssessment}
             disabled={assessmentLoading}
-            className={`px-6 py-3 rounded-lg font-semibold text-white transition-colors ${
+            className={`px-8 py-4 rounded-lg font-black text-xl transition-all transform hover:scale-105 ${
               assessmentLoading 
-                ? 'bg-gray-400 cursor-not-allowed' 
-                : 'bg-purple-600 hover:bg-purple-700 cursor-pointer'
+                ? 'bg-gray-600 text-gray-300 cursor-not-allowed' 
+                : 'bg-gradient-to-r from-yellow-500 to-red-500 text-black hover:from-yellow-400 hover:to-red-400 cursor-pointer shadow-lg shadow-yellow-500/50 animate-pulse'
             }`}
-          >
-            {assessmentLoading ? 'Requesting Assessment...' : 'Request Moderator Assessment'}
-          </button>
-          
-          {assessmentError && (
+            >
+              {assessmentLoading ? 'JUDGING IN PROGRESS...' : 'CALL THE JUDGE!'}
+            </button>          {assessmentError && (
             <div className="mt-2 text-red-600 text-sm text-center max-w-md">
               {assessmentError}
             </div>
           )}
+          
+          {/* GOTCHA CHALLENGE Button */}
+          <div className="mt-3 flex justify-center">
+            <button
+              className="px-6 py-2 bg-gradient-to-r from-red-600 to-orange-600 text-white font-bold rounded-lg
+                         hover:from-red-500 hover:to-orange-500 transform hover:scale-105 transition-all
+                         shadow-lg shadow-red-500/30"
+              onClick={() => alert('GOTCHA CHALLENGE! This feature is coming soon - for now use "Request Assessment" to catch contradictions!')}
+            >
+              GOTCHA CHALLENGE!
+            </button>
+          </div>
         </div>
       </div>
       <div className="w-full md:w-[380px]">
